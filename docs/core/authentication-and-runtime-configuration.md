@@ -62,6 +62,17 @@ The client should not be the source of truth for authentication providers, fallb
 
 The client may contain only the minimum bootstrap information needed to reach the configuration service. Public Supabase client values are not secrets, but they are still deployment configuration and must not be used as the authorization boundary.
 
+For local Flutter development, keep values in the ignored `.env` template and pass them to Flutter explicitly because the app currently uses compile-time Dart defines rather than parsing `.env` automatically:
+
+```bash
+flutter run -d chrome \
+  --dart-define=AUTH_MODE=supabase \
+  --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+  --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+```
+
+The tracked [`.env.example`](../../.env.example) documents the safe variable names. Never add service-role keys, SMS provider credentials, signing keys, or populated local `.env` files to the repository.
+
 Recommended configuration fields:
 
 ```text

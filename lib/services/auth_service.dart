@@ -18,16 +18,25 @@ class AuthService extends ChangeNotifier {
   AuthUser? _user;
   String? _pendingPhoneNumber;
   String? _errorMessage;
+  bool _disposed = false;
 
   AuthStatus get status => _status;
   bool get isAuthenticated => _status == AuthStatus.authenticated;
   bool get isLoading => _status == AuthStatus.loading;
   String? get phoneNumber => _user?.phoneNumber;
+  String? get userId => _user?.id;
   String? get errorMessage => _errorMessage;
   String? get pendingPhoneNumber => _pendingPhoneNumber;
 
   Future<void> _initialize() async {
-    _handleUser(_gateway.currentUser);
+    try {
+      final restoredUser = await _gateway.restoreSession();
+      if (_disposed) return;
+      _handleUser(restoredUser ?? _gateway.currentUser);
+    } catch (_) {
+      if (_disposed) return;
+      _handleUser(_gateway.currentUser);
+    }
   }
 
   Future<bool> sendOtp(String phoneNumber) async {
@@ -126,6 +135,7 @@ class AuthService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _authStateSubscription?.cancel();
     super.dispose();
   }

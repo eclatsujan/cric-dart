@@ -11,6 +11,9 @@ class SupabaseAuthGateway implements AuthGateway {
   AuthUser? get currentUser => _mapUser(_client.auth.currentUser);
 
   @override
+  Future<AuthUser?> restoreSession() async => currentUser;
+
+  @override
   Stream<AuthUser?> get authStateChanges => _client.auth.onAuthStateChange
       .map((state) => _mapUser(state.session?.user));
 

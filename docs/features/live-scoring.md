@@ -1,7 +1,7 @@
 # Live scoring
 
 - Priority: P0
-- Status: Planned
+- Status: Initial admin-only scoring slice implemented; full live scoring remains planned
 - Owner: Club Editor and authorized scorer
 
 ## Goal
@@ -15,6 +15,9 @@ Record a cricket match ball by ball and publish a reliable live scoreboard.
 - Keep ordered score events as the source for derived totals.
 - Enforce scorer permissions and match revision/idempotency checks.
 - Support corrections without deleting the original event history.
+- Initially allow only Club Admins to record a simple legal-ball run or wicket event.
+- Enforce the selected ruleset's over and wicket limits; for the seeded T20 ruleset, an innings ends at 20 overs or 10 wickets.
+- Show the selected striker, non-striker, and bowler for every recorded delivery.
 
 ## Acceptance criteria
 

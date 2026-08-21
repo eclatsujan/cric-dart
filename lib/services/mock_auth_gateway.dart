@@ -1,8 +1,13 @@
 import 'dart:async';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'auth_gateway.dart';
 
 class MockAuthGateway implements AuthGateway {
+  static const _cachedUserIdKey = 'mock_auth_user_id';
+  static const _cachedPhoneNumberKey = 'mock_auth_phone_number';
+
   final StreamController<AuthUser?> _authStateController =
       StreamController<AuthUser?>.broadcast();
   AuthUser? _currentUser;
@@ -10,6 +15,18 @@ class MockAuthGateway implements AuthGateway {
 
   @override
   AuthUser? get currentUser => _currentUser;
+
+  @override
+  Future<AuthUser?> restoreSession() async {
+    final preferences = await SharedPreferences.getInstance();
+    final userId = preferences.getString(_cachedUserIdKey);
+    final phoneNumber = preferences.getString(_cachedPhoneNumberKey);
+    if (userId == null || phoneNumber == null || phoneNumber.isEmpty) {
+      return null;
+    }
+    _currentUser = AuthUser(id: userId, phoneNumber: phoneNumber);
+    return _currentUser;
+  }
 
   @override
   Stream<AuthUser?> get authStateChanges => _authStateController.stream;
@@ -30,9 +47,13 @@ class MockAuthGateway implements AuthGateway {
     }
 
     _currentUser = AuthUser(
-      id: 'mock-${phoneNumber.replaceAll(RegExp(r'[^0-9]'), '')}',
+      id: 'mock-user',
       phoneNumber: phoneNumber,
     );
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(_cachedUserIdKey, _currentUser!.id);
+    await preferences.setString(
+        _cachedPhoneNumberKey, _currentUser!.phoneNumber);
     _authStateController.add(_currentUser);
     return _currentUser!;
   }
@@ -41,6 +62,9 @@ class MockAuthGateway implements AuthGateway {
   Future<void> signOut() async {
     _currentUser = null;
     _pendingPhoneNumber = null;
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.remove(_cachedUserIdKey);
+    await preferences.remove(_cachedPhoneNumberKey);
     _authStateController.add(null);
   }
 

@@ -33,8 +33,15 @@ class _OtpScreenState extends State<OtpScreen> {
       setState(() => _isLoading = false);
 
       if (success) {
-        // Navigation handled by Consumer in main.dart
-        Navigator.of(context).popUntil((route) => route.isFirst);
+        // Let the AuthService notification rebuild the authenticated shell
+        // before removing this route and its Provider dependents.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final route = ModalRoute.of(context);
+          if (route?.isCurrent ?? false) {
+            Navigator.of(context).pop();
+          }
+        });
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -71,7 +78,7 @@ class _OtpScreenState extends State<OtpScreen> {
         title: const Text('Verify OTP'),
         centerTitle: true,
       ),
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(24.0),
         child: Form(
           key: _formKey,

@@ -8,6 +8,8 @@ class AuthUser {
 abstract interface class AuthGateway {
   AuthUser? get currentUser;
 
+  Future<AuthUser?> restoreSession();
+
   Stream<AuthUser?> get authStateChanges;
 
   Future<void> requestOtp(String phoneNumber);

@@ -63,6 +63,24 @@ For testing purposes, the OTP is printed in the debug console. In a production a
 
 **Check the debug console after entering your phone number to see the generated OTP.**
 
+## Cloudflare Pages deployment
+
+The Flutter web application is deployed to Cloudflare Pages by
+`.github/workflows/deploy-web.yml`. Pull requests run analysis, tests, and a
+production-configured web build. Pushes to `main` deploy `build/web` after all
+checks pass.
+
+Configure these GitHub Actions values before enabling production deployment:
+
+- Repository/environment variables: `SUPABASE_URL`,
+  `SUPABASE_PUBLISHABLE_KEY`, and `CLOUDFLARE_PAGES_PROJECT`.
+- Repository/environment secrets: `CLOUDFLARE_API_TOKEN` and
+  `CLOUDFLARE_ACCOUNT_ID`.
+
+The Supabase URL and publishable key are browser-visible configuration, not
+privileged credentials. Never add service-role keys, database passwords, SMS
+provider secrets, or populated `.env` files to the repository.
+
 ## Future Enhancements
 
 - [ ] Integrate real SMS API (Twilio, Firebase Auth, etc.)

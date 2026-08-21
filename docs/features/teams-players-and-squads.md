@@ -1,7 +1,7 @@
 # Teams, players, and squads
 
 - Priority: P0
-- Status: Planned
+- Status: Player roster implemented; teams and squads planned
 - Owner: Club Admin and Editor
 
 ## Goal
@@ -21,6 +21,15 @@ Represent Club teams and eligible players while keeping roster membership separa
 - A player can belong to a Club roster without being selected for every match.
 - A match stores the selected players at that time, preserving historical scorecards.
 - Role changes do not rewrite old match participation.
+
+## Current implementation
+
+- Club detail screens show Club-scoped Players.
+- Players can be added with Batter, Bowler, All-rounder, or Wicketkeeper roles in mock mode.
+- The repository boundary supports reading Supabase players through team membership.
+- Team assignment, seasons, competitions, and match squads remain follow-up features.
+
+Mock mode includes an 11-player synthetic Sydney Nepali community XI to exercise roster and role screens. The names are fictional development data, not an official competition roster.
 
 ## Dependencies
 
