@@ -29,29 +29,36 @@ class _OtpScreenState extends State<OtpScreen> {
       final authService = Provider.of<AuthService>(context, listen: false);
       final success = await authService.verifyOtp(_otpController.text);
 
+      if (!mounted) return;
       setState(() => _isLoading = false);
 
-      if (success && mounted) {
+      if (success) {
         // Navigation handled by Consumer in main.dart
         Navigator.of(context).popUntil((route) => route.isFirst);
       } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Invalid OTP. Please try again.')),
-          );
-        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              authService.errorMessage ?? 'Invalid OTP. Please try again.',
+            ),
+          ),
+        );
       }
     }
   }
 
   Future<void> _resendOtp() async {
     final authService = Provider.of<AuthService>(context, listen: false);
-    final success = await authService.sendOtp(widget.phoneNumber);
+    final success = await authService.resendOtp();
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(success ? 'OTP resent successfully' : 'Failed to resend OTP'),
+          content: Text(
+            success
+                ? 'OTP resent successfully'
+                : authService.errorMessage ?? 'Failed to resend OTP',
+          ),
         ),
       );
     }

@@ -28,21 +28,27 @@ class _LoginScreenState extends State<LoginScreen> {
       final authService = Provider.of<AuthService>(context, listen: false);
       final success = await authService.sendOtp(_phoneController.text);
 
+      if (!mounted) return;
       setState(() => _isLoading = false);
 
-      if (success && mounted) {
+      if (success) {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (context) => OtpScreen(phoneNumber: _phoneController.text),
+            builder: (context) => OtpScreen(
+              phoneNumber: authService.pendingPhoneNumber!,
+            ),
           ),
         );
       } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Failed to send OTP. Please try again.')),
-          );
-        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              authService.errorMessage ??
+                  'Failed to send OTP. Please try again.',
+            ),
+          ),
+        );
       }
     }
   }
@@ -87,14 +93,16 @@ class _LoginScreenState extends State<LoginScreen> {
                   labelText: 'Mobile Number',
                   prefixIcon: Icon(Icons.phone),
                   border: OutlineInputBorder(),
-                  hintText: '+1234567890',
+                  hintText: '+61412345678',
                 ),
                 validator: (value) {
-                  if (value == null || value.isEmpty) {
+                  if (value == null || value.trim().isEmpty) {
                     return 'Please enter your mobile number';
                   }
-                  if (value.length < 10) {
-                    return 'Please enter a valid mobile number';
+                  if (!RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(
+                    value.trim().replaceAll(RegExp(r'[\s()-]'), ''),
+                  )) {
+                    return 'Use international format, for example +61412345678';
                   }
                   return null;
                 },
