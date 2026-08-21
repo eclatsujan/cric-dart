@@ -1,0 +1,6 @@
+interface:
+  display_name: "Repository Change Journal"
+  short_description: "Record every repository change"
+  default_prompt: "Use $repo-change-journal to document the completed repository changes."
+policy:
+  allow_implicit_invocation: true

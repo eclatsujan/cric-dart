@@ -1,0 +1,6 @@
+interface:
+  display_name: "Feature Completion Commit"
+  short_description: "Commit completed features cleanly"
+  default_prompt: "Use $git-feature-commit to create one focused commit for this completed feature."
+policy:
+  allow_implicit_invocation: true

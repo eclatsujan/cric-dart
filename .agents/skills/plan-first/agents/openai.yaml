@@ -1,0 +1,6 @@
+interface:
+  display_name: "Plan First"
+  short_description: "Plan repository changes before acting"
+  default_prompt: "Use $plan-first to plan this repository change before implementation."
+policy:
+  allow_implicit_invocation: true
