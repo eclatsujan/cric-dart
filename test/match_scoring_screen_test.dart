@@ -45,12 +45,106 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Score match'), findsOneWidget);
+    expect(find.text('Changes only after a wicket or retirement'),
+        findsNWidgets(2));
+    expect(find.byType(DropdownButtonFormField<Player>), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.ensureVisible(find.text('Striker'));
     await tester.tap(find.byType(DropdownButtonFormField<Player>).first);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('wicket popup requires the incoming batter', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final auth = AuthService(gateway: MockAuthGateway());
+    addTearDown(auth.dispose);
+    await auth.sendOtp('+61412345678');
+    await auth.verifyOtp('123456');
+
+    final repository = MockMatchRepository();
+    final match = await repository.createMatch(
+      clubId: 'club-sydney',
+      homeTeamId: 'team-hawks',
+      awayTeamId: 'team-strikers',
+      rulesetCode: 'club-t20',
+      createdBy: auth.userId!,
+    );
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthService>.value(value: auth),
+          Provider<MatchRepository>.value(value: repository),
+        ],
+        child: MaterialApp(home: MatchScoringScreen(match: match)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Wicket'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Choose incoming batter'), findsOneWidget);
+    expect(find.text('Aashish Karki: Bowled'), findsOneWidget);
+    await tester.tap(find.text('Nabin Gurung'));
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(find.text('0/1'), findsOneWidget);
+    expect((await repository.getScore(matchId: match.id)).wickets, 1);
+    expect(find.text('Nabin Gurung'), findsOneWidget);
+    expect(find.text('Aashish Karki'), findsNothing);
+  });
+
+  testWidgets('retirement changes the striker without adding a wicket',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final auth = AuthService(gateway: MockAuthGateway());
+    addTearDown(auth.dispose);
+    await auth.sendOtp('+61412345678');
+    await auth.verifyOtp('123456');
+
+    final repository = MockMatchRepository();
+    final match = await repository.createMatch(
+      clubId: 'club-sydney',
+      homeTeamId: 'team-hawks',
+      awayTeamId: 'team-strikers',
+      rulesetCode: 'club-t20',
+      createdBy: auth.userId!,
+    );
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthService>.value(value: auth),
+          Provider<MatchRepository>.value(value: repository),
+        ],
+        child: MaterialApp(home: MatchScoringScreen(match: match)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Retired hurt'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Choose incoming batter'), findsOneWidget);
+    expect(find.text('Aashish Karki: Retired hurt'), findsOneWidget);
+    await tester.tap(find.text('Nabin Gurung'));
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(find.text('0/0'), findsOneWidget);
+    expect((await repository.getScore(matchId: match.id)).wickets, 0);
+    expect(find.text('Nabin Gurung'), findsOneWidget);
+    expect(find.text('Aashish Karki'), findsNothing);
   });
 
   testWidgets('fixtures route can open scoring in a compact viewport',

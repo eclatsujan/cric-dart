@@ -22,7 +22,7 @@ class _MatchScoringScreenState extends State<MatchScoringScreen> {
   Player? _striker;
   Player? _nonStriker;
   Player? _bowler;
-  final Set<String> _dismissedPlayerIds = {};
+  final Set<String> _departedPlayerIds = {};
   bool _loading = true;
   bool _saving = false;
   String? _error;
@@ -105,6 +105,7 @@ class _MatchScoringScreenState extends State<MatchScoringScreen> {
                         DismissalKind.hitWicket,
                       ])
                         _dismissalButton(dismissal),
+                      _retirementButton(),
                       _extraButton(DeliveryExtraType.wide),
                       _extraButton(DeliveryExtraType.noBall),
                       _extraButton(DeliveryExtraType.bye),
@@ -147,16 +148,31 @@ class _MatchScoringScreenState extends State<MatchScoringScreen> {
   Widget _wicketButton() => FilledButton.tonal(
         onPressed: _saving || _score.inningsComplete || _striker == null
             ? null
-            : () => _record(
-                runs: 0, wicket: true, dismissalKind: DismissalKind.bowled),
+            : () => _promptBatterDeparture(
+                  wicket: true,
+                  dismissalKind: DismissalKind.bowled,
+                ),
         child: const Text('Wicket'),
       );
 
   Widget _dismissalButton(DismissalKind dismissal) => FilledButton.tonal(
         onPressed: _saving || _score.inningsComplete || _striker == null
             ? null
-            : () => _record(runs: 0, wicket: true, dismissalKind: dismissal),
+            : () => _promptBatterDeparture(
+                  wicket: true,
+                  dismissalKind: dismissal,
+                ),
         child: Text(dismissal.label),
+      );
+
+  Widget _retirementButton() => FilledButton.tonal(
+        onPressed: _saving || _score.inningsComplete || _striker == null
+            ? null
+            : () => _promptBatterDeparture(
+                  wicket: false,
+                  dismissalKind: DismissalKind.retiredHurt,
+                ),
+        child: const Text('Retired hurt'),
       );
 
   Widget _extraButton(DeliveryExtraType type) => FilledButton.tonal(
@@ -180,29 +196,24 @@ class _MatchScoringScreenState extends State<MatchScoringScreen> {
         ),
       );
     }
-    final availableBatters = _batters
-        .where((player) => !_dismissedPlayerIds.contains(player.id))
-        .toList();
     final bowlerOptions = _bowlerOptions();
     return Column(children: [
-      _playerDropdown(
-          'Striker',
-          _striker,
-          availableBatters
-              .where((player) => player.id != _nonStriker?.id)
-              .toList(),
-          (player) => setState(() => _striker = player)),
-      _playerDropdown(
-          'Non-striker',
-          _nonStriker,
-          availableBatters
-              .where((player) => player.id != _striker?.id)
-              .toList(),
-          (player) => setState(() => _nonStriker = player)),
+      _activeBatterField('Striker', _striker),
+      const SizedBox(height: 12),
+      _activeBatterField('Non-striker', _nonStriker),
+      const SizedBox(height: 12),
       _playerDropdown('Bowler', _bowler, bowlerOptions,
           (player) => setState(() => _bowler = player)),
     ]);
   }
+
+  Widget _activeBatterField(String label, Player? player) => InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          helperText: 'Changes only after a wicket or retirement',
+        ),
+        child: Text(player?.displayName ?? 'Not selected'),
+      );
 
   List<Player> _bowlerOptions() {
     if (_score.currentOverBowlerId != null) {
@@ -235,6 +246,7 @@ class _MatchScoringScreenState extends State<MatchScoringScreen> {
     DeliveryExtraType extraType = DeliveryExtraType.none,
     int extraRuns = 0,
     DismissalKind? dismissalKind,
+    Player? incomingBatter,
   }) async {
     if (_striker == null || _nonStriker == null || _bowler == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -259,17 +271,10 @@ class _MatchScoringScreenState extends State<MatchScoringScreen> {
       if (mounted) {
         setState(() {
           _score = score;
-          final dismissed = dismissalKind != null &&
-              dismissalKind != DismissalKind.retiredHurt;
-          if (dismissed && _striker != null) {
-            _dismissedPlayerIds.add(_striker!.id);
-            final next = _batters.firstWhere(
-              (player) =>
-                  !_dismissedPlayerIds.contains(player.id) &&
-                  player.id != _nonStriker!.id,
-              orElse: () => _striker!,
-            );
-            _striker = next;
+          final batterDeparted = dismissalKind != null;
+          if (batterDeparted && _striker != null) {
+            _departedPlayerIds.add(_striker!.id);
+            if (incomingBatter != null) _striker = incomingBatter;
           }
           final runningRuns = switch (extraType) {
             DeliveryExtraType.wide || DeliveryExtraType.noBall => runs,
@@ -277,7 +282,7 @@ class _MatchScoringScreenState extends State<MatchScoringScreen> {
           };
           final endsChange = runningRuns.isOdd;
           final overChange = score.legalBalls > 0 && score.legalBalls % 6 == 0;
-          if (dismissed) {
+          if (batterDeparted) {
             if (overChange) _swapBatters();
           } else if (endsChange != overChange) {
             _swapBatters();
@@ -306,7 +311,7 @@ class _MatchScoringScreenState extends State<MatchScoringScreen> {
             fieldingTeamId: fieldingTeamId,
             recordedBy: context.read<AuthService>().userId!,
           );
-      _dismissedPlayerIds.clear();
+      _departedPlayerIds.clear();
       await _loadScore();
       if (mounted) setState(() => _saving = false);
     } on MatchRepositoryException catch (error) {
@@ -322,5 +327,79 @@ class _MatchScoringScreenState extends State<MatchScoringScreen> {
     final striker = _striker;
     _striker = _nonStriker;
     _nonStriker = striker;
+  }
+
+  Future<void> _promptBatterDeparture({
+    required bool wicket,
+    required DismissalKind dismissalKind,
+  }) async {
+    final striker = _striker;
+    if (striker == null) return;
+
+    final needsIncomingBatter =
+        !wicket || _score.wickets + 1 < _score.maxWickets;
+    Player? incomingBatter;
+    if (needsIncomingBatter) {
+      final candidates = _batters
+          .where((player) =>
+              !_departedPlayerIds.contains(player.id) &&
+              player.id != striker.id &&
+              player.id != _nonStriker?.id)
+          .toList();
+      if (candidates.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No incoming batter is available.')),
+        );
+        return;
+      }
+      incomingBatter = await showDialog<Player>(
+        context: context,
+        builder: (dialogContext) => SimpleDialog(
+          title: const Text('Choose incoming batter'),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text('${striker.displayName}: ${dismissalKind.label}'),
+            ),
+            for (final player in candidates)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialogContext, player),
+                child: Text(player.displayName),
+              ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      );
+      if (incomingBatter == null || !mounted) return;
+    } else {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Confirm final wicket'),
+          content: Text('${striker.displayName}: ${dismissalKind.label}'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Record wicket'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+
+    await _record(
+      runs: 0,
+      wicket: wicket,
+      dismissalKind: dismissalKind,
+      incomingBatter: incomingBatter,
+    );
   }
 }
