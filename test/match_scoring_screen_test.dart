@@ -94,4 +94,41 @@ void main() {
     expect(find.text('Score match'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('fixture dialog can create a match without lifecycle errors',
+      (tester) async {
+    final auth = AuthService(gateway: MockAuthGateway());
+    addTearDown(auth.dispose);
+    await auth.sendOtp('+61412345678');
+    await auth.verifyOtp('123456');
+
+    final repository = MockMatchRepository();
+    final clubs = MockClubRepository();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthService>.value(value: auth),
+          Provider<ClubRepository>.value(value: clubs),
+          Provider<MatchRepository>.value(value: repository),
+        ],
+        child: const MaterialApp(home: AppMenuScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Fixtures'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create fixture'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Venue (optional)'),
+      '  Local Oval  ',
+    );
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Himalayan Hawks vs Gurkha Strikers'), findsOneWidget);
+    expect(find.textContaining('Local Oval'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

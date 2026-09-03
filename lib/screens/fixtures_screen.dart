@@ -129,7 +129,7 @@ class _FixturesScreenState extends State<FixturesScreen> {
   Future<void> _createFixture() async {
     var homeTeam = _teams.first;
     var awayTeam = _teams[1];
-    final venueController = TextEditingController();
+    var venue = '';
     final formKey = GlobalKey<FormState>();
     final submitted = await showDialog<bool>(
       context: context,
@@ -158,9 +158,10 @@ class _FixturesScreenState extends State<FixturesScreen> {
                 onChanged: (team) => setDialogState(() => awayTeam = team!),
               ),
               TextFormField(
-                  controller: venueController,
-                  decoration:
-                      const InputDecoration(labelText: 'Venue (optional)')),
+                decoration:
+                    const InputDecoration(labelText: 'Venue (optional)'),
+                onChanged: (value) => venue = value,
+              ),
             ]),
           ),
           actions: [
@@ -178,8 +179,6 @@ class _FixturesScreenState extends State<FixturesScreen> {
         ),
       ),
     );
-    final venue = venueController.text.trim();
-    venueController.dispose();
     if (submitted != true || !mounted) return;
     try {
       await context.read<MatchRepository>().createMatch(
@@ -188,7 +187,7 @@ class _FixturesScreenState extends State<FixturesScreen> {
             awayTeamId: awayTeam.id,
             rulesetCode: 'club-t20',
             createdBy: context.read<AuthService>().userId!,
-            venue: venue.isEmpty ? null : venue,
+            venue: venue.trim().isEmpty ? null : venue.trim(),
           );
       await _load();
     } on MatchRepositoryException catch (error) {
