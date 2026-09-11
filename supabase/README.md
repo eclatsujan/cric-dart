@@ -15,6 +15,7 @@ Create a separate migration for each feature or cohesive schema change. Keep mig
 - `migrations/20260821133400_scoring_and_audit.sql`: innings, deliveries, audit events, and scoring constraints.
 - `migrations/20260821133500_access_policies.sql`: RLS enablement and access policies for the schema.
 - `migrations/20260821133700_live_scoring_rules.sql`: delivery validation for legal balls, extras, and consecutive-over bowler rules.
+- `migrations/20260904090000_team_managers_and_team_fixture_policies.sql`: team managers and team-aware fixture/scoring authorization.
 - `seed.sql`: CLI entrypoint that includes the ordered development seeds.
 - `seeds/00_rulesets.sql`: ruleset reference data.
 - `seeds/01_demo_auth_users.sql`: local-only demo Auth identities for the admin and 11-player team squads.
@@ -32,6 +33,23 @@ supabase db reset
 ```
 
 The current repository does not include a `supabase/config.toml`, so local CLI initialization is still required before these commands can run.
+
+For local static OTP testing, add the mapping to the generated
+`supabase/config.toml` (never commit real test phone numbers or production
+codes):
+
+```toml
+[auth.sms.test_otp]
+"+61412345678" = "123456"
+```
+
+Restart the local Supabase stack after changing this setting. The Flutter app
+still sends the entered code through `verifyOTP`; Supabase Auth validates the
+mapping and creates the real session.
+
+For a hosted Supabase project, configure the test phone number and fixed OTP
+in the project Auth/Phone provider settings instead. Do not add the static
+code to Flutter code, migrations, seeds, or the tracked `.env.example`.
 
 ## Remote use
 
@@ -53,5 +71,6 @@ If an environment has already applied an earlier migration set, review its migra
 
 - Auth identities remain in `auth.users`; application profile data is in `public.profiles`.
 - Club access is scoped through `club_memberships` and RLS helper functions.
+- Team access is scoped through `team_managers`; a user may manage multiple teams, and a manager of either participating team may create or score a same-Club fixture.
 - Public score reads are limited to published match states.
 - Service-role keys and database passwords must never be placed in the Flutter app or committed environment files.

@@ -42,14 +42,6 @@ class _FixturesScreenState extends State<FixturesScreen> {
             'Create or join an active Club before creating fixtures.');
       }
       final club = active.first;
-      final isAdmin = await clubRepository.isClubAdmin(
-        clubId: club.id,
-        userId: auth.userId!,
-      );
-      if (!isAdmin) {
-        throw const MatchRepositoryException(
-            'Only a Club Admin can create fixtures and score matches.');
-      }
       final teams = await repository.listTeams(clubId: club.id);
       final matches = await repository.listMatches(clubId: club.id);
       if (!mounted) return;
@@ -98,7 +90,7 @@ class _FixturesScreenState extends State<FixturesScreen> {
     if (_matches.isEmpty) {
       return const Center(
           child: Text(
-              'No fixtures yet. Create a fixture between two Club teams.'));
+              'No fixtures yet. Create a fixture between two managed teams.'));
     }
     return RefreshIndicator(
       onRefresh: _load,

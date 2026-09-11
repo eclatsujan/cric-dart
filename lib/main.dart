@@ -36,7 +36,11 @@ Future<void> main() async {
       url: config.supabaseUrl!,
       publishableKey: config.supabasePublishableKey!,
     );
-    gateway = SupabaseAuthGateway(Supabase.instance.client);
+    gateway = SupabaseAuthGateway(
+      Supabase.instance.client,
+      supabaseUrl: config.supabaseUrl!,
+      publishableKey: config.supabasePublishableKey!,
+    );
     clubRepository = SupabaseClubRepository(Supabase.instance.client);
     matchRepository = SupabaseMatchRepository(Supabase.instance.client);
   } else {

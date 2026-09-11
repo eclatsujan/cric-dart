@@ -73,6 +73,14 @@ flutter run -d chrome \
 
 The tracked [`.env.example`](../../.env.example) documents the safe variable names. Never add service-role keys, SMS provider credentials, signing keys, or populated local `.env` files to the repository.
 
+### Supabase test phone numbers
+
+For local or hosted Supabase testing, configure a test phone number with a
+static OTP in Supabase Auth. Enter that OTP in the app normally. The Flutter
+client passes it to Supabase `verifyOTP`, so Supabase still validates the code
+and returns a real authenticated session. The client does not locally accept
+or bypass OTP verification. Remove test mappings before production use.
+
 Recommended configuration fields:
 
 ```text

@@ -1,11 +1,24 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
 
 import 'auth_gateway.dart';
 
 class SupabaseAuthGateway implements AuthGateway {
-  SupabaseAuthGateway(this._client);
+  SupabaseAuthGateway(
+    this._client, {
+    required String supabaseUrl,
+    required String publishableKey,
+  })
+      : _otpUrl = Uri.parse(
+          '${supabaseUrl.replaceFirst(RegExp(r'/$', multiLine: true), '')}/auth/v1/otp',
+        ),
+        _publishableKey = publishableKey;
 
   final SupabaseClient _client;
+  final Uri _otpUrl;
+  final String _publishableKey;
 
   @override
   AuthUser? get currentUser => _mapUser(_client.auth.currentUser);
@@ -20,9 +33,36 @@ class SupabaseAuthGateway implements AuthGateway {
   @override
   Future<void> requestOtp(String phoneNumber) async {
     try {
-      await _client.auth.signInWithOtp(phone: phoneNumber);
+      final response = await http.post(
+        _otpUrl,
+        headers: {
+          ..._client.headers,
+          'apikey': _publishableKey,
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'phone': phoneNumber}),
+      );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final body = jsonDecode(response.body);
+        final message = body is Map && body['msg'] is String
+            ? body['msg'] as String
+            : body is Map && body['message'] is String
+                ? body['message'] as String
+                : 'We could not send a verification code. Please try again.';
+        throw AuthGatewayException(message);
+      }
     } on AuthException catch (error) {
       throw AuthGatewayException(error.message);
+    } on AuthGatewayException {
+      rethrow;
+    } on FormatException {
+      throw const AuthGatewayException(
+        'We could not send a verification code. Please try again.',
+      );
+    } on http.ClientException {
+      throw const AuthGatewayException(
+        'We could not send a verification code. Please try again.',
+      );
     } catch (_) {
       throw const AuthGatewayException(
         'We could not send a verification code. Please try again.',

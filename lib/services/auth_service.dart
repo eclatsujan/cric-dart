@@ -18,6 +18,7 @@ class AuthService extends ChangeNotifier {
   AuthUser? _user;
   String? _pendingPhoneNumber;
   String? _errorMessage;
+  bool _otpRequestInFlight = false;
   bool _disposed = false;
 
   AuthStatus get status => _status;
@@ -31,10 +32,10 @@ class AuthService extends ChangeNotifier {
   Future<void> _initialize() async {
     try {
       final restoredUser = await _gateway.restoreSession();
-      if (_disposed) return;
+      if (_disposed || _status != AuthStatus.loading) return;
       _handleUser(restoredUser ?? _gateway.currentUser);
     } catch (_) {
-      if (_disposed) return;
+      if (_disposed || _status != AuthStatus.loading) return;
       _handleUser(_gateway.currentUser);
     }
   }
@@ -46,7 +47,8 @@ class AuthService extends ChangeNotifier {
       return false;
     }
 
-    _setLoading();
+    _otpRequestInFlight = true;
+    _errorMessage = null;
     try {
       await _gateway.requestOtp(normalizedPhone);
       _pendingPhoneNumber = normalizedPhone;
@@ -57,6 +59,8 @@ class AuthService extends ChangeNotifier {
     } on AuthGatewayException catch (error) {
       _setError(error.message);
       return false;
+    } finally {
+      _otpRequestInFlight = false;
     }
   }
 
@@ -71,7 +75,7 @@ class AuthService extends ChangeNotifier {
       return false;
     }
 
-    _setLoading();
+    _errorMessage = null;
     try {
       final user = await _gateway.verifyOtp(
         phoneNumber: phoneNumber,
@@ -106,15 +110,15 @@ class AuthService extends ChangeNotifier {
   }
 
   void _handleUser(AuthUser? user) {
+    if (user == null &&
+        (_status == AuthStatus.codeSent || _otpRequestInFlight)) {
+      return;
+    }
     _user = user;
     _status = user == null ? AuthStatus.signedOut : AuthStatus.authenticated;
-    if (user != null) _pendingPhoneNumber = null;
-    _errorMessage = null;
-    notifyListeners();
-  }
-
-  void _setLoading() {
-    _status = AuthStatus.loading;
+    if (user != null) {
+      _pendingPhoneNumber = null;
+    }
     _errorMessage = null;
     notifyListeners();
   }

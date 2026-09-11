@@ -447,6 +447,11 @@ class SupabaseMatchRepository implements MatchRepository {
               'completed_at': DateTime.now().toUtc().toIso8601String()
             })
             .eq('id', matchId);
+      } else {
+        await _client
+            .from('matches')
+            .update({'status': 'live'})
+            .eq('id', matchId);
       }
       return score;
     } on PostgrestException catch (error) {
