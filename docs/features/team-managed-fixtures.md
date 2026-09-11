@@ -6,21 +6,21 @@
 
 ## Goal
 
-Allow one user to manage multiple teams and create fixtures between two teams
-without requiring Club Admin status for every fixture.
+Allow one user to manage multiple teams and create fixtures against teams from
+other Clubs without requiring Club Admin status for every fixture.
 
 ## Requirements
 
 - A team can have multiple active managers.
 - A user can manage multiple teams.
-- A fixture is between two distinct teams from the same Club.
+- A fixture is between two distinct teams from active Clubs.
 - A manager of either participating team can create and score the fixture.
 - Club Admins retain access as a backward-compatible fallback.
 - Supabase RLS remains the authorization boundary.
 
 ## Non-goals
 
-- Cross-Club fixtures, team invitations UI, or replacing Club membership.
+- Team invitations UI or replacing Club membership.
 - Changing match-specific squads, captaincy, or scoring event history.
 
 ## Acceptance criteria
@@ -51,4 +51,4 @@ values ('TEAM_UUID', 'USER_UUID', 'manager', 'active');
 ## Open decisions
 
 - Add a team-manager invitation/assignment screen in a follow-up.
-- Decide whether competition organizers may authorize cross-Club fixtures.
+- Add explicit fixture invitations/acceptance in a follow-up.

@@ -87,12 +87,12 @@ class MockMatchRepository implements MatchRepository {
   var _nextId = 1;
 
   @override
-  Future<List<Team>> listTeams({required String clubId}) async =>
-      List.unmodifiable(_teams.where((team) => team.clubId == clubId));
+  Future<List<Team>> listTeams({String? clubId}) async => List.unmodifiable(
+      _teams.where((team) => clubId == null || team.clubId == clubId));
 
   @override
-  Future<List<Match>> listMatches({required String clubId}) async =>
-      List.unmodifiable(_matches.where((match) => match.clubId == clubId));
+  Future<List<Match>> listMatches({String? clubId}) async => List.unmodifiable(
+      _matches.where((match) => clubId == null || match.clubId == clubId));
 
   @override
   Future<Match> createMatch({
@@ -110,8 +110,8 @@ class MockMatchRepository implements MatchRepository {
     }
     Team findTeam(String id) => teams.firstWhere(
           (team) => team.id == id,
-          orElse: () => throw const MatchRepositoryException(
-              'Both teams must belong to this Club.'),
+        orElse: () => throw const MatchRepositoryException(
+              'The selected team is not available.'),
         );
     final home = findTeam(homeTeamId);
     final away = findTeam(awayTeamId);

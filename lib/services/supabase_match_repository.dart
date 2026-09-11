@@ -11,13 +11,14 @@ class SupabaseMatchRepository implements MatchRepository {
   final SupabaseClient _client;
 
   @override
-  Future<List<Team>> listTeams({required String clubId}) async {
+  Future<List<Team>> listTeams({String? clubId}) async {
     try {
-      final rows = await _client
+      final query = _client
           .from('teams')
-          .select('id,club_id,name,season')
-          .eq('club_id', clubId)
-          .order('name');
+          .select('id,club_id,name,season');
+      final rows = await (clubId == null
+          ? query.order('name')
+          : query.eq('club_id', clubId).order('name'));
       return rows
           .map((row) => Team(
               id: row['id'] as String,
@@ -31,16 +32,15 @@ class SupabaseMatchRepository implements MatchRepository {
   }
 
   @override
-  Future<List<Match>> listMatches({required String clubId}) async {
+  Future<List<Match>> listMatches({String? clubId}) async {
     try {
-      final teams = await listTeams(clubId: clubId);
+      final teams = await listTeams();
       final names = {for (final team in teams) team.id: team.name};
-      final rows = await _client
-          .from('matches')
-          .select(
-              'id,club_id,home_team_id,away_team_id,ruleset_id,status,created_by,scheduled_at,venue')
-          .eq('club_id', clubId)
-          .order('scheduled_at');
+      final query = _client.from('matches').select(
+          'id,club_id,home_team_id,away_team_id,ruleset_id,status,created_by,scheduled_at,venue');
+      final rows = await (clubId == null
+          ? query.order('scheduled_at')
+          : query.eq('club_id', clubId).order('scheduled_at'));
       return rows.map((row) => _matchFromRow(row, names)).toList();
     } on PostgrestException catch (error) {
       throw MatchRepositoryException(error.message);
@@ -61,11 +61,16 @@ class SupabaseMatchRepository implements MatchRepository {
       throw const MatchRepositoryException('Choose two different teams.');
     }
     try {
-      final teams = await listTeams(clubId: clubId);
+      final teams = await listTeams();
       final names = {for (final team in teams) team.id: team.name};
-      if (!names.containsKey(homeTeamId) || !names.containsKey(awayTeamId)) {
+      final homeTeam = teams.firstWhere(
+        (team) => team.id == homeTeamId,
+        orElse: () => throw const MatchRepositoryException(
+            'The home team is not available.'),
+      );
+      if (!names.containsKey(awayTeamId)) {
         throw const MatchRepositoryException(
-            'Both teams must belong to this Club.');
+            'The away team is not available.');
       }
       final ruleset = await _client
           .from('rulesets')
@@ -75,7 +80,7 @@ class SupabaseMatchRepository implements MatchRepository {
       final row = await _client
           .from('matches')
           .insert({
-            'club_id': clubId,
+            'club_id': homeTeam.clubId,
             'home_team_id': homeTeamId,
             'away_team_id': awayTeamId,
             'ruleset_id': ruleset['id'],

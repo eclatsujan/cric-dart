@@ -18,6 +18,7 @@ class FixturesScreen extends StatefulWidget {
 
 class _FixturesScreenState extends State<FixturesScreen> {
   Club? _club;
+  Map<String, String> _clubNames = const {};
   List<Team> _teams = const [];
   List<Match> _matches = const [];
   bool _loading = true;
@@ -42,11 +43,12 @@ class _FixturesScreenState extends State<FixturesScreen> {
             'Create or join an active Club before creating fixtures.');
       }
       final club = active.first;
-      final teams = await repository.listTeams(clubId: club.id);
-      final matches = await repository.listMatches(clubId: club.id);
+      final teams = await repository.listTeams();
+      final matches = await repository.listMatches();
       if (!mounted) return;
       setState(() {
         _club = club;
+        _clubNames = {for (final club in active) club.id: club.name};
         _teams = teams;
         _matches = matches;
         _loading = false;
@@ -71,13 +73,17 @@ class _FixturesScreenState extends State<FixturesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final canCreateFixture =
+        !_loading && _error == null && _club != null && _teams.length >= 2;
     return Scaffold(
       appBar: AppBar(title: const Text('Fixtures')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _club == null || _teams.length < 2 ? null : _createFixture,
-        icon: const Icon(Icons.add),
-        label: const Text('Create fixture'),
-      ),
+      floatingActionButton: canCreateFixture
+          ? FloatingActionButton.extended(
+              onPressed: _createFixture,
+              icon: const Icon(Icons.add),
+              label: const Text('Create fixture'),
+            )
+          : null,
       body: _body(),
     );
   }
@@ -90,7 +96,7 @@ class _FixturesScreenState extends State<FixturesScreen> {
     if (_matches.isEmpty) {
       return const Center(
           child: Text(
-              'No fixtures yet. Create a fixture between two managed teams.'));
+              'No fixtures yet. Create a fixture between teams from any active Club.'));
     }
     return RefreshIndicator(
       onRefresh: _load,
@@ -174,7 +180,7 @@ class _FixturesScreenState extends State<FixturesScreen> {
     if (submitted != true || !mounted) return;
     try {
       await context.read<MatchRepository>().createMatch(
-            clubId: _club!.id,
+            clubId: draft.homeTeam.clubId,
             homeTeamId: draft.homeTeam.id,
             awayTeamId: draft.awayTeam.id,
             rulesetCode: 'club-t20',
@@ -204,9 +210,10 @@ class _FixtureDraft {
 }
 
 class _CreateFixtureDialog extends StatefulWidget {
-  const _CreateFixtureDialog({required this.teams});
+  const _CreateFixtureDialog({required this.teams, required this.clubNames});
 
   final List<Team> teams;
+  final Map<String, String> clubNames;
 
   @override
   State<_CreateFixtureDialog> createState() => _CreateFixtureDialogState();
@@ -234,7 +241,11 @@ class _CreateFixtureDialogState extends State<_CreateFixtureDialog> {
   @override
   Widget build(BuildContext context) {
     final teamItems = widget.teams
-        .map((team) => DropdownMenuItem(value: team, child: Text(team.name)))
+        .map((team) => DropdownMenuItem(
+              value: team,
+              child: Text(
+                  '${team.name} (${widget.clubNames[team.clubId] ?? 'Unknown Club'})'),
+            ))
         .toList();
     return AlertDialog(
       title: const Text('Create fixture'),

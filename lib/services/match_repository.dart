@@ -3,9 +3,9 @@ import '../models/club.dart';
 import '../models/team.dart';
 
 abstract interface class MatchRepository {
-  Future<List<Team>> listTeams({required String clubId});
+  Future<List<Team>> listTeams({String? clubId});
 
-  Future<List<Match>> listMatches({required String clubId});
+  Future<List<Match>> listMatches({String? clubId});
 
   Future<Match> createMatch({
     required String clubId,
