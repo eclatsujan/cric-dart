@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/match.dart';
@@ -195,6 +197,49 @@ class SupabaseMatchRepository implements MatchRepository {
     } on PostgrestException catch (error) {
       throw MatchRepositoryException(error.message);
     }
+  }
+
+  @override
+  Stream<void> watchMatchChanges({required String matchId}) {
+    late final StreamController<void> controller;
+    RealtimeChannel? channel;
+    controller = StreamController<void>(
+      onListen: () {
+        channel = _client
+            .channel('live-score:$matchId:${identityHashCode(controller)}')
+            .onPostgresChanges(
+              event: PostgresChangeEvent.all,
+              schema: 'public',
+              table: 'matches',
+              filter: PostgresChangeFilter(
+                type: PostgresChangeFilterType.eq,
+                column: 'id',
+                value: matchId,
+              ),
+              callback: (_) => controller.add(null),
+            )
+            .onPostgresChanges(
+              event: PostgresChangeEvent.all,
+              schema: 'public',
+              table: 'innings',
+              filter: PostgresChangeFilter(
+                type: PostgresChangeFilterType.eq,
+                column: 'match_id',
+                value: matchId,
+              ),
+              callback: (_) => controller.add(null),
+            )
+          ..subscribe();
+      },
+      onCancel: () async {
+        final activeChannel = channel;
+        channel = null;
+        if (activeChannel != null) {
+          await _client.removeChannel(activeChannel);
+        }
+      },
+    );
+    return controller.stream;
   }
 
   @override
@@ -444,6 +489,11 @@ class SupabaseMatchRepository implements MatchRepository {
         'legal_balls': score.legalBalls,
         'status': score.inningsComplete ? 'completed' : 'live',
       }).eq('id', innings['id']);
+      await _client
+          .from('matches')
+          .update({'status': 'live'})
+          .eq('id', matchId)
+          .eq('status', 'scheduled');
       if (score.matchComplete) {
         await _client
             .from('matches')

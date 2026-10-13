@@ -413,4 +413,30 @@ void main() {
     expect(finalScore!.result, InningsResult.tie);
     expect(finalScore.matchComplete, isTrue);
   });
+
+  test('notifies other viewers when a delivery changes the score', () async {
+    final repository = MockMatchRepository();
+    final match = await repository.createMatch(
+      clubId: 'club-sydney',
+      homeTeamId: 'team-hawks',
+      awayTeamId: 'team-strikers',
+      rulesetCode: 'club-t20',
+      createdBy: 'mock-user',
+    );
+    final changes = repository.watchMatchChanges(matchId: match.id);
+    final change = expectLater(changes, emits(null));
+
+    await repository.recordDelivery(
+      matchId: match.id,
+      battingTeamId: match.homeTeamId,
+      strikerId: 'mock-hawks-1',
+      nonStrikerId: 'mock-hawks-2',
+      bowlerId: 'mock-strikers-1',
+      batterRuns: 4,
+      wicket: false,
+      recordedBy: 'mock-user',
+    );
+
+    await change;
+  });
 }

@@ -19,6 +19,8 @@ abstract interface class MatchRepository {
 
   Future<MatchScore> getScore({required String matchId});
 
+  Stream<void> watchMatchChanges({required String matchId});
+
   Future<MatchScore> startNextInnings({
     required String matchId,
     required String battingTeamId,

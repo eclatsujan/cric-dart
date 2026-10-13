@@ -45,6 +45,7 @@ class _MatchListScreenState extends State<_MatchListScreen> {
   List<Match> _matches = const [];
   final Map<String, MatchScore> _scores = {};
   Timer? _refreshTimer;
+  final Map<String, StreamSubscription<void>> _changeSubscriptions = {};
   bool _requestInFlight = false;
   bool _loading = true;
   String? _error;
@@ -62,6 +63,9 @@ class _MatchListScreenState extends State<_MatchListScreen> {
   @override
   void dispose() {
     _refreshTimer?.cancel();
+    for (final subscription in _changeSubscriptions.values) {
+      subscription.cancel();
+    }
     super.dispose();
   }
 
@@ -106,11 +110,32 @@ class _MatchListScreenState extends State<_MatchListScreen> {
             ..addEntries(scores);
           _loading = false;
         });
+        _syncMatchSubscriptions(matchRepository, filtered);
       }
     } on MatchRepositoryException catch (error) {
       if (mounted) setState(() { _loading = false; _error = error.message; });
     } finally {
       _requestInFlight = false;
+    }
+  }
+
+  void _syncMatchSubscriptions(
+      MatchRepository repository, Iterable<Match> matches) {
+    final liveIds = widget.mode == _MatchListMode.live
+        ? matches.map((match) => match.id).toSet()
+        : <String>{};
+    for (final matchId in liveIds) {
+      if (_changeSubscriptions.containsKey(matchId)) continue;
+      _changeSubscriptions[matchId] = repository
+          .watchMatchChanges(matchId: matchId)
+          .listen((_) => _load(showLoading: false));
+    }
+    for (final entry in Map<String, StreamSubscription<void>>.from(
+        _changeSubscriptions.entries)) {
+      if (!liveIds.contains(entry.key)) {
+        entry.value.cancel();
+        _changeSubscriptions.remove(entry.key);
+      }
     }
   }
 
@@ -190,11 +215,16 @@ class _MatchScorecardScreenState extends State<MatchScorecardScreen> {
   MatchScore? _score;
   String? _error;
   Timer? _refreshTimer;
+  StreamSubscription<void>? _changeSubscription;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _changeSubscription = context
+        .read<MatchRepository>()
+        .watchMatchChanges(matchId: widget.match.id)
+        .listen((_) => _load());
     if (widget.match.status == MatchStatus.live) {
       _refreshTimer = Timer.periodic(
         const Duration(seconds: 5),
@@ -206,6 +236,7 @@ class _MatchScorecardScreenState extends State<MatchScorecardScreen> {
   @override
   void dispose() {
     _refreshTimer?.cancel();
+    _changeSubscription?.cancel();
     super.dispose();
   }
 

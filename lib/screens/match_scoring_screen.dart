@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -26,11 +28,33 @@ class _MatchScoringScreenState extends State<MatchScoringScreen> {
   bool _loading = true;
   bool _saving = false;
   String? _error;
+  StreamSubscription<void>? _changeSubscription;
 
   @override
   void initState() {
     super.initState();
     _loadScore();
+    _changeSubscription = context
+        .read<MatchRepository>()
+        .watchMatchChanges(matchId: widget.match.id)
+        .listen((_) => _refreshScore());
+  }
+
+  @override
+  void dispose() {
+    _changeSubscription?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refreshScore() async {
+    try {
+      final score = await context.read<MatchRepository>().getScore(
+            matchId: widget.match.id,
+          );
+      if (mounted && !_saving) setState(() => _score = score);
+    } on MatchRepositoryException {
+      // The polling fallback and the next realtime event will retry the read.
+    }
   }
 
   Future<void> _loadScore() async {

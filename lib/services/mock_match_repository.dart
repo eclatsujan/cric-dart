@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../models/match.dart';
 import '../models/team.dart';
 import '../models/club.dart';
@@ -30,6 +32,7 @@ class MockMatchRepository implements MatchRepository {
   final List<Match> _matches = [];
   final Map<String, MatchScore> _scores = {};
   final Map<String, List<_RecordedDelivery>> _deliveries = {};
+  final Map<String, List<StreamController<void>>> _changeListeners = {};
   final Map<String, List<Player>> _teamPlayers = {
     'team-hawks': [
       const Player(
@@ -148,6 +151,23 @@ class MockMatchRepository implements MatchRepository {
       _scores[matchId] ?? const MatchScore(runs: 0, wickets: 0, legalBalls: 0);
 
   @override
+  Stream<void> watchMatchChanges({required String matchId}) {
+    late final StreamController<void> controller;
+    controller = StreamController<void>(
+      sync: true,
+      onListen: () => (_changeListeners[matchId] ??= []).add(controller),
+      onCancel: () {
+        _changeListeners[matchId]?.remove(controller);
+        if (_changeListeners[matchId]?.isEmpty ?? false) {
+          _changeListeners.remove(matchId);
+        }
+        return controller.close();
+      },
+    );
+    return controller.stream;
+  }
+
+  @override
   Future<MatchScore> startNextInnings({
     required String matchId,
     required String battingTeamId,
@@ -180,6 +200,7 @@ class MockMatchRepository implements MatchRepository {
     );
     _scores[matchId] = next;
     _deliveries[matchId] = [];
+    _notifyMatchChanged(matchId);
     return next;
   }
 
@@ -291,7 +312,15 @@ class MockMatchRepository implements MatchRepository {
     }
     deliveries.add(_RecordedDelivery(
         bowlerId: bowlerId, overNumber: overNumber, isLegal: isLegal));
+    _notifyMatchChanged(matchId);
     return next;
+  }
+
+  void _notifyMatchChanged(String matchId) {
+    for (final listener in List<StreamController<void>>.from(
+        _changeListeners[matchId] ?? const [])) {
+      if (!listener.isClosed) listener.add(null);
+    }
   }
 
   void _replaceMatch(String matchId, MatchStatus status) {
