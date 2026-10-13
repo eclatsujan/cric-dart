@@ -8,6 +8,8 @@ enum MatchStatus {
   cancelled
 }
 
+enum InningsResult { none, chasingTeamWonByWickets, defendingTeamWonByRuns, tie }
+
 enum DeliveryExtraType { none, wide, noBall, bye, legBye, penalty }
 
 extension DeliveryExtraTypeLabel on DeliveryExtraType {
@@ -103,6 +105,20 @@ class Match {
   final String createdBy;
   final DateTime? scheduledAt;
   final String? venue;
+
+  Match copyWith({MatchStatus? status}) => Match(
+        id: id,
+        clubId: clubId,
+        homeTeamId: homeTeamId,
+        awayTeamId: awayTeamId,
+        homeTeamName: homeTeamName,
+        awayTeamName: awayTeamName,
+        rulesetId: rulesetId,
+        status: status ?? this.status,
+        createdBy: createdBy,
+        scheduledAt: scheduledAt,
+        venue: venue,
+      );
 }
 
 class MatchScore {
@@ -113,6 +129,9 @@ class MatchScore {
       this.maxOvers = 20,
       this.maxWickets = 10,
       this.inningsNumber = 1,
+      this.multiInnings = false,
+      this.targetRuns,
+      this.result = InningsResult.none,
       this.battingTeamId,
       this.fieldingTeamId,
       this.lastBowlerId,
@@ -125,6 +144,9 @@ class MatchScore {
   final int maxOvers;
   final int maxWickets;
   final int inningsNumber;
+  final bool multiInnings;
+  final int? targetRuns;
+  final InningsResult result;
   final String? battingTeamId;
   final String? fieldingTeamId;
   final String? lastBowlerId;
@@ -132,7 +154,11 @@ class MatchScore {
   final String? lastCompletedOverBowlerId;
 
   bool get inningsComplete =>
-      wickets >= maxWickets || legalBalls >= maxOvers * 6;
+      wickets >= maxWickets ||
+      legalBalls >= maxOvers * 6 ||
+      (!multiInnings && targetRuns != null && runs >= targetRuns!);
+
+  bool get matchComplete => !multiInnings && inningsNumber >= 2 && inningsComplete;
 
   String get oversDisplay => '${legalBalls ~/ 6}.${legalBalls % 6}';
 }

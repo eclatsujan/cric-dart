@@ -108,12 +108,13 @@ class SupabaseMatchRepository implements MatchRepository {
           .eq('id', match['ruleset_id'])
           .single();
       final settings = _mapValue(ruleset['settings']);
+      final multiInnings = _intValue(settings['innings'], fallback: 1) > 1;
       final maxOvers = _intValue(settings['max_overs'], fallback: 20);
       final maxWickets = _intValue(settings['max_wickets'], fallback: 10);
       final rows = await _client
           .from('innings')
           .select(
-              'id,innings_number,batting_team_id,fielding_team_id,status,total_runs,wickets,legal_balls')
+              'id,innings_number,batting_team_id,fielding_team_id,status,target_runs,total_runs,wickets,legal_balls')
           .eq('match_id', matchId)
           .order('innings_number');
       if (rows.isEmpty) {
@@ -123,6 +124,7 @@ class SupabaseMatchRepository implements MatchRepository {
             legalBalls: 0,
             maxOvers: maxOvers,
             maxWickets: maxWickets,
+            multiInnings: multiInnings,
             battingTeamId: match['home_team_id'] as String,
             fieldingTeamId: match['away_team_id'] as String);
       }
@@ -167,6 +169,19 @@ class SupabaseMatchRepository implements MatchRepository {
           maxOvers: maxOvers,
           maxWickets: maxWickets,
           inningsNumber: _intValue(row['innings_number'], fallback: 1),
+          multiInnings: multiInnings,
+          targetRuns: row['target_runs'] == null
+              ? null
+              : _intValue(row['target_runs']),
+          result: _resultFor(
+              targetRuns: row['target_runs'] == null
+                  ? null
+                  : _intValue(row['target_runs']),
+              runs: _intValue(row['total_runs']),
+              wickets: _intValue(row['wickets']),
+              legalBalls: _intValue(row['legal_balls']),
+              maxOvers: maxOvers,
+              maxWickets: maxWickets),
           battingTeamId: row['batting_team_id'] as String,
           fieldingTeamId: row['fielding_team_id'] as String,
           lastBowlerId: lastBowlerId,
@@ -202,6 +217,7 @@ class SupabaseMatchRepository implements MatchRepository {
             'innings_number': 2,
             'batting_team_id': battingTeamId,
             'fielding_team_id': fieldingTeamId,
+            if (!current.multiInnings) 'target_runs': current.runs + 1,
             'status': 'live',
           })
           .select('total_runs,wickets,legal_balls')
@@ -213,6 +229,8 @@ class SupabaseMatchRepository implements MatchRepository {
         maxOvers: current.maxOvers,
         maxWickets: current.maxWickets,
         inningsNumber: 2,
+        multiInnings: current.multiInnings,
+        targetRuns: current.multiInnings ? null : current.runs + 1,
         battingTeamId: battingTeamId,
         fieldingTeamId: fieldingTeamId,
       );
@@ -308,7 +326,7 @@ class SupabaseMatchRepository implements MatchRepository {
       final inningsRows = await _client
           .from('innings')
           .select(
-              'id,innings_number,batting_team_id,fielding_team_id,status,total_runs,wickets,legal_balls')
+              'id,innings_number,batting_team_id,fielding_team_id,status,target_runs,total_runs,wickets,legal_balls')
           .eq('match_id', matchId)
           .order('innings_number');
       Map<String, dynamic> innings;
@@ -380,15 +398,33 @@ class SupabaseMatchRepository implements MatchRepository {
         if (effectiveDismissal != null)
           'wicket_kind': effectiveDismissal.databaseValue,
       });
-      final score = MatchScore(
-          runs: _intValue(innings['total_runs']) +
+      final nextRuns = _intValue(innings['total_runs']) +
               batterRuns +
-              normalizedExtraRuns,
-          wickets: _intValue(innings['wickets']) + (countsAsWicket ? 1 : 0),
-          legalBalls: _intValue(innings['legal_balls']) + (isLegal ? 1 : 0),
+              normalizedExtraRuns;
+      final nextWickets = _intValue(innings['wickets']) +
+          (countsAsWicket ? 1 : 0);
+      final nextLegalBalls = _intValue(innings['legal_balls']) +
+          (isLegal ? 1 : 0);
+      final targetRuns = innings['target_runs'] == null
+          ? null
+          : _intValue(innings['target_runs']);
+      final result = _resultFor(
+          targetRuns: targetRuns,
+          runs: nextRuns,
+          wickets: nextWickets,
+          legalBalls: nextLegalBalls,
+          maxOvers: current.maxOvers,
+          maxWickets: current.maxWickets);
+      final score = MatchScore(
+          runs: nextRuns,
+          wickets: nextWickets,
+          legalBalls: nextLegalBalls,
           maxOvers: current.maxOvers,
           maxWickets: current.maxWickets,
           inningsNumber: _intValue(innings['innings_number'], fallback: 1),
+          multiInnings: current.multiInnings,
+          targetRuns: targetRuns,
+          result: result,
           battingTeamId: innings['batting_team_id'] as String?,
           fieldingTeamId: innings['fielding_team_id'] as String?,
           lastBowlerId: bowlerId,
@@ -403,6 +439,15 @@ class SupabaseMatchRepository implements MatchRepository {
         'legal_balls': score.legalBalls,
         'status': score.inningsComplete ? 'completed' : 'live',
       }).eq('id', innings['id']);
+      if (score.matchComplete) {
+        await _client
+            .from('matches')
+            .update({
+              'status': 'completed',
+              'completed_at': DateTime.now().toUtc().toIso8601String()
+            })
+            .eq('id', matchId);
+      }
       return score;
     } on PostgrestException catch (error) {
       throw MatchRepositoryException(error.message);
@@ -425,6 +470,23 @@ class SupabaseMatchRepository implements MatchRepository {
             : DateTime.parse(row['scheduled_at'] as String).toLocal(),
         venue: row['venue'] as String?,
       );
+
+  InningsResult _resultFor({
+    required int? targetRuns,
+    required int runs,
+    required int wickets,
+    required int legalBalls,
+    required int maxOvers,
+    required int maxWickets,
+  }) {
+    if (targetRuns == null) return InningsResult.none;
+    if (runs >= targetRuns) return InningsResult.chasingTeamWonByWickets;
+    if (wickets >= maxWickets || legalBalls >= maxOvers * 6) {
+      if (runs == targetRuns - 1) return InningsResult.tie;
+      return InningsResult.defendingTeamWonByRuns;
+    }
+    return InningsResult.none;
+  }
 
   MatchStatus _status(String value) => switch (value) {
         'scheduled' => MatchStatus.scheduled,

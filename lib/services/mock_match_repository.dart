@@ -134,8 +134,10 @@ class MockMatchRepository implements MatchRepository {
       wickets: 0,
       legalBalls: 0,
       inningsNumber: 1,
+      multiInnings: rulesetCode == 'club-test',
       battingTeamId: home.id,
       fieldingTeamId: away.id,
+      targetRuns: null,
     );
     _deliveries[match.id] = [];
     return match;
@@ -171,6 +173,8 @@ class MockMatchRepository implements MatchRepository {
       maxOvers: current.maxOvers,
       maxWickets: current.maxWickets,
       inningsNumber: 2,
+      multiInnings: current.multiInnings,
+      targetRuns: current.multiInnings ? null : current.runs + 1,
       battingTeamId: battingTeamId,
       fieldingTeamId: fieldingTeamId,
     );
@@ -246,13 +250,31 @@ class MockMatchRepository implements MatchRepository {
     final isLegal = extraType != DeliveryExtraType.wide &&
         extraType != DeliveryExtraType.noBall;
     final overNumber = current.legalBalls ~/ 6;
+    final nextRuns = current.runs + batterRuns + normalizedExtraRuns;
+    final nextWickets = current.wickets + (countsAsWicket ? 1 : 0);
+    final nextLegalBalls = current.legalBalls + (isLegal ? 1 : 0);
+    final targetReached = current.targetRuns != null &&
+        nextRuns >= current.targetRuns!;
+    final inningsLimitReached = nextWickets >= current.maxWickets ||
+        nextLegalBalls >= current.maxOvers * 6;
+    final result = !targetReached && !inningsLimitReached
+        ? InningsResult.none
+        : targetReached
+            ? InningsResult.chasingTeamWonByWickets
+            : current.targetRuns != null &&
+                    nextRuns == current.targetRuns! - 1
+                ? InningsResult.tie
+                : InningsResult.defendingTeamWonByRuns;
     final next = MatchScore(
-      runs: current.runs + batterRuns + normalizedExtraRuns,
-      wickets: current.wickets + (countsAsWicket ? 1 : 0),
-      legalBalls: current.legalBalls + (isLegal ? 1 : 0),
+      runs: nextRuns,
+      wickets: nextWickets,
+      legalBalls: nextLegalBalls,
       maxOvers: current.maxOvers,
       maxWickets: current.maxWickets,
       inningsNumber: current.inningsNumber,
+      multiInnings: current.multiInnings,
+      targetRuns: current.targetRuns,
+      result: result,
       battingTeamId: current.battingTeamId,
       fieldingTeamId: current.fieldingTeamId,
       lastBowlerId: bowlerId,
@@ -262,10 +284,21 @@ class MockMatchRepository implements MatchRepository {
           ? bowlerId
           : current.lastCompletedOverBowlerId,
     );
+    _replaceMatch(matchId, MatchStatus.live);
     _scores[matchId] = next;
+    if (next.matchComplete) {
+      _replaceMatch(matchId, MatchStatus.completed);
+    }
     deliveries.add(_RecordedDelivery(
         bowlerId: bowlerId, overNumber: overNumber, isLegal: isLegal));
     return next;
+  }
+
+  void _replaceMatch(String matchId, MatchStatus status) {
+    final index = _matches.indexWhere((match) => match.id == matchId);
+    if (index != -1 && _matches[index].status != status) {
+      _matches[index] = _matches[index].copyWith(status: status);
+    }
   }
 }
 

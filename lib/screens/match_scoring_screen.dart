@@ -85,6 +85,8 @@ class _MatchScoringScreenState extends State<MatchScoringScreen> {
                             Text('${_score.runs}/${_score.wickets}',
                                 style:
                                     Theme.of(context).textTheme.displayMedium),
+                            if (_score.targetRuns != null)
+                              Text('Target: ${_score.targetRuns}'),
                             Text(
                                 '${_score.oversDisplay} overs (${_score.legalBalls}/${_score.maxOvers * 6} balls)'),
                             Text('Maximum ${_score.maxWickets} wickets'),
@@ -118,8 +120,8 @@ class _MatchScoringScreenState extends State<MatchScoringScreen> {
                       color: Theme.of(context).colorScheme.errorContainer,
                       child: Padding(
                         padding: const EdgeInsets.all(12),
-                        child: Text(_score.inningsNumber == 2
-                            ? 'Match innings complete.'
+                        child: Text(_score.matchComplete
+                            ? _resultText()
                             : _score.wickets >= _score.maxWickets
                                 ? 'Innings complete: all 10 wickets have fallen. There is no 11th wicket.'
                                 : 'Innings complete: the ${_score.maxOvers}-over limit has been reached.'),
@@ -185,6 +187,15 @@ class _MatchScoringScreenState extends State<MatchScoringScreen> {
   String _teamName(String teamId) => teamId == widget.match.homeTeamId
       ? widget.match.homeTeamName
       : widget.match.awayTeamName;
+
+  String _resultText() => switch (_score.result) {
+        InningsResult.chasingTeamWonByWickets =>
+          '${_teamName(_score.battingTeamId!)} won by ${_score.maxWickets - _score.wickets} wickets.',
+        InningsResult.defendingTeamWonByRuns =>
+          '${_teamName(_score.fieldingTeamId!)} won by ${_score.targetRuns! - 1 - _score.runs} runs.',
+        InningsResult.tie => 'Match tied.',
+        InningsResult.none => 'Match complete.',
+      };
 
   Widget _playerSelectors() {
     if (_batters.length < 2 || _bowlers.isEmpty) {

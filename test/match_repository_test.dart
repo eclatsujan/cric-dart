@@ -3,6 +3,28 @@ import 'package:mobile_auth_app/services/mock_match_repository.dart';
 import 'package:mobile_auth_app/models/match.dart';
 
 void main() {
+  Future<MatchScore> startChase(MockMatchRepository repository, Match match,
+      {required int firstInningsRuns}) async {
+    for (var wicket = 0; wicket < 10; wicket++) {
+      await repository.recordDelivery(
+        matchId: match.id,
+        battingTeamId: match.homeTeamId,
+        strikerId: 'mock-hawks-1',
+        nonStrikerId: 'mock-hawks-2',
+        bowlerId: wicket < 6 ? 'mock-strikers-1' : 'mock-strikers-2',
+        batterRuns: wicket == 0 ? firstInningsRuns : 0,
+        wicket: true,
+        recordedBy: 'mock-user',
+      );
+    }
+    return repository.startNextInnings(
+      matchId: match.id,
+      battingTeamId: match.awayTeamId,
+      fieldingTeamId: match.homeTeamId,
+      recordedBy: 'mock-user',
+    );
+  }
+
   test('creates a fixture between two different Club teams', () async {
     final repository = MockMatchRepository();
 
@@ -57,6 +79,37 @@ void main() {
     expect(score.runs, 4);
     expect(score.wickets, 0);
     expect(score.legalBalls, 1);
+    expect((await repository.listMatches(clubId: 'club-sydney')).single.status,
+        MatchStatus.live);
+  });
+
+  test('completing the chase moves a match into history', () async {
+    final repository = MockMatchRepository();
+    final match = await repository.createMatch(
+      clubId: 'club-sydney',
+      homeTeamId: 'team-hawks',
+      awayTeamId: 'team-strikers',
+      rulesetCode: 'club-t20',
+      createdBy: 'mock-user',
+    );
+
+    final secondInnings = await startChase(repository, match,
+        firstInningsRuns: 0);
+    final completed = await repository.recordDelivery(
+      matchId: match.id,
+      battingTeamId: match.awayTeamId,
+      strikerId: 'mock-strikers-1',
+      nonStrikerId: 'mock-strikers-2',
+      bowlerId: 'mock-hawks-1',
+      batterRuns: 1,
+      wicket: false,
+      recordedBy: 'mock-user',
+    );
+
+    expect(secondInnings.targetRuns, 1);
+    expect(completed.matchComplete, isTrue);
+    expect((await repository.listMatches(clubId: 'club-sydney')).single.status,
+        MatchStatus.completed);
   });
 
   test('does not allow an eleventh wicket', () async {
@@ -249,5 +302,115 @@ void main() {
     expect(score.inningsNumber, 2);
     expect(score.runs, 1);
     expect(score.legalBalls, 1);
+  });
+
+  test('ends a limited-overs chase when the target is reached', () async {
+    final repository = MockMatchRepository();
+    final match = await repository.createMatch(
+      clubId: 'club-sydney',
+      homeTeamId: 'team-hawks',
+      awayTeamId: 'team-strikers',
+      rulesetCode: 'club-t20',
+      createdBy: 'mock-user',
+    );
+    final innings = await startChase(repository, match, firstInningsRuns: 100);
+
+    final score = await repository.recordDelivery(
+      matchId: match.id,
+      battingTeamId: match.awayTeamId,
+      strikerId: 'mock-strikers-1',
+      nonStrikerId: 'mock-strikers-2',
+      bowlerId: 'mock-hawks-1',
+      batterRuns: 101,
+      wicket: false,
+      recordedBy: 'mock-user',
+    );
+
+    expect(innings.targetRuns, 101);
+    expect(score.runs, 101);
+    expect(score.inningsComplete, isTrue);
+    expect(score.matchComplete, isTrue);
+    expect(score.result, InningsResult.chasingTeamWonByWickets);
+    expect(
+      () => repository.recordDelivery(
+        matchId: match.id,
+        battingTeamId: match.awayTeamId,
+        strikerId: 'mock-strikers-1',
+        nonStrikerId: 'mock-strikers-2',
+        bowlerId: 'mock-hawks-1',
+        batterRuns: 1,
+        wicket: false,
+        recordedBy: 'mock-user',
+      ),
+      throwsA(isA<Exception>()),
+    );
+  });
+
+  test('reports a defending win when the chase finishes below target', () async {
+    final repository = MockMatchRepository();
+    final match = await repository.createMatch(
+      clubId: 'club-sydney',
+      homeTeamId: 'team-hawks',
+      awayTeamId: 'team-strikers',
+      rulesetCode: 'club-t20',
+      createdBy: 'mock-user',
+    );
+    await startChase(repository, match, firstInningsRuns: 100);
+
+    for (var wicket = 0; wicket < 10; wicket++) {
+      final score = await repository.recordDelivery(
+        matchId: match.id,
+        battingTeamId: match.awayTeamId,
+        strikerId: 'mock-strikers-1',
+        nonStrikerId: 'mock-strikers-2',
+        bowlerId: wicket < 6 ? 'mock-hawks-1' : 'mock-hawks-2',
+        batterRuns: wicket == 0 ? 99 : 0,
+        wicket: true,
+        recordedBy: 'mock-user',
+      );
+      if (wicket == 9) {
+        expect(score.result, InningsResult.defendingTeamWonByRuns);
+        expect(score.matchComplete, isTrue);
+      }
+    }
+  });
+
+  test('reports a tie when the chase equals the first innings score', () async {
+    final repository = MockMatchRepository();
+    final match = await repository.createMatch(
+      clubId: 'club-sydney',
+      homeTeamId: 'team-hawks',
+      awayTeamId: 'team-strikers',
+      rulesetCode: 'club-t20',
+      createdBy: 'mock-user',
+    );
+    await startChase(repository, match, firstInningsRuns: 100);
+
+    await repository.recordDelivery(
+      matchId: match.id,
+      battingTeamId: match.awayTeamId,
+      strikerId: 'mock-strikers-1',
+      nonStrikerId: 'mock-strikers-2',
+      bowlerId: 'mock-hawks-1',
+      batterRuns: 100,
+      wicket: false,
+      recordedBy: 'mock-user',
+    );
+    MatchScore? finalScore;
+    for (var wicket = 0; wicket < 10; wicket++) {
+      finalScore = await repository.recordDelivery(
+        matchId: match.id,
+        battingTeamId: match.awayTeamId,
+        strikerId: 'mock-strikers-1',
+        nonStrikerId: 'mock-strikers-2',
+        bowlerId: wicket < 5 ? 'mock-hawks-1' : 'mock-hawks-2',
+        batterRuns: 0,
+        wicket: true,
+        recordedBy: 'mock-user',
+      );
+    }
+
+    expect(finalScore!.result, InningsResult.tie);
+    expect(finalScore.matchComplete, isTrue);
   });
 }

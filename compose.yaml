@@ -1,0 +1,36 @@
+services:
+  flutter-web:
+    stdin_open: true
+    tty: true
+    build:
+      context: .
+      args:
+        FLUTTER_IMAGE: ${FLUTTER_IMAGE:-ghcr.io/cirruslabs/flutter:stable}
+    working_dir: /workspace
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    volumes:
+      - .:/workspace
+      - pub-cache:/root/.pub-cache
+      - flutter-tool-cache:/workspace/.dart_tool
+    environment:
+      AUTH_MODE: ${AUTH_MODE:-mock}
+      APP_ENV: ${APP_ENV:-local}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
+    command:
+      - sh
+      - -c
+      - >-
+        flutter pub get &&
+        flutter run -d web-server
+        --web-hostname 0.0.0.0
+        --web-port 8080
+        --dart-define=AUTH_MODE=$${AUTH_MODE}
+        --dart-define=APP_ENV=$${APP_ENV}
+        --dart-define=SUPABASE_URL=$${SUPABASE_URL}
+        --dart-define=SUPABASE_PUBLISHABLE_KEY=$${SUPABASE_PUBLISHABLE_KEY}
+
+volumes:
+  pub-cache:
+  flutter-tool-cache:

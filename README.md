@@ -43,6 +43,57 @@ flutter pub get
 flutter run
 ```
 
+### Run Flutter web in Docker with host Chrome
+
+Docker runs the Flutter web server; Chrome remains installed and running on
+your host machine. Start the development server with:
+
+```bash
+docker compose up --build
+```
+
+Open [http://localhost:8080](http://localhost:8080) in host Chrome. The
+default `AUTH_MODE=mock` needs no secrets and is suitable for local UI testing.
+Stop it with `Ctrl-C`, or use `docker compose down` from another terminal.
+
+To use a local `.env` file with Supabase's public browser configuration, set
+`AUTH_MODE=supabase`, `APP_ENV=local`, `SUPABASE_URL`, and
+`SUPABASE_PUBLISHABLE_KEY` in `.env` before starting Compose. You can change
+the host port with `WEB_PORT=8081 docker compose up --build`.
+
+Run checks inside the same image without starting the web server:
+
+```bash
+docker compose run --rm --no-deps flutter-web flutter analyze
+docker compose run --rm --no-deps flutter-web flutter test
+```
+
+### Run a local Cloudflare Worker preview
+
+To build the Flutter web bundle and serve it through Wrangler's local Worker
+runtime, run:
+
+```bash
+bash scripts/deploy-web-local.sh
+```
+
+The preview is available at [http://127.0.0.1:8788](http://127.0.0.1:8788)
+and defaults to mock authentication. Set `WEB_PORT` to change the port.
+
+For local Supabase testing, load the public values from `.env` and run the
+script with Supabase mode enabled:
+
+```bash
+set -a
+. ./.env
+set +a
+AUTH_MODE=supabase APP_ENV=local bash scripts/deploy-web-local.sh
+```
+
+The first run may download Wrangler through `npx` or `bunx`. Node.js/npm or
+Bun must be installed and available on `PATH`. Add the local preview URL to
+the Supabase Auth redirect allowlist when testing browser OTP flows.
+
 ## How It Works
 
 1. **Login Screen**: User enters their mobile number
@@ -63,17 +114,17 @@ For testing purposes, the OTP is printed in the debug console. In a production a
 
 **Check the debug console after entering your phone number to see the generated OTP.**
 
-## Cloudflare Pages deployment
+## Cloudflare Worker deployment
 
-The Flutter web application is deployed to Cloudflare Pages by
-`.github/workflows/deploy-web.yml`. Pull requests run analysis, tests, and a
-production-configured web build. Pushes to `main` deploy `build/web` after all
-checks pass.
+The Flutter web application is deployed to a Cloudflare Worker using Workers
+Static Assets. `wrangler.toml` serves `build/web` and provides SPA fallback
+routing. Pull requests run analysis, tests, and a production-configured web
+build. Pushes to `main` deploy the Worker after all checks pass.
 
 Configure these GitHub Actions values before enabling production deployment:
 
 - Repository/environment variables: `SUPABASE_URL`,
-  `SUPABASE_PUBLISHABLE_KEY`, and `CLOUDFLARE_PAGES_PROJECT`.
+  `SUPABASE_PUBLISHABLE_KEY`, and `CLOUDFLARE_WORKER_NAME`.
 - Repository/environment secrets: `CLOUDFLARE_API_TOKEN` and
   `CLOUDFLARE_ACCOUNT_ID`.
 

@@ -11,6 +11,8 @@ Provide a fast browser-based local target for developing and validating the Flut
 ## Local development
 
 - Run the Flutter app in a supported browser with a local development configuration.
+- For a reproducible SDK environment, run `docker compose up --build`; the container serves Flutter web on port 8080 and host Chrome opens `http://localhost:8080`.
+- Chrome intentionally remains on the host. The container does not need a display server or a browser installation.
 - Keep browser-visible configuration limited to safe public bootstrap values; never expose service-role keys, SMS provider secrets, signing keys, or populated local secrets.
 - Use mock authentication/SMS behavior by default for UI tests. A real Supabase/local provider path must be explicit and opt-in.
 - Make API, Supabase, runtime config, and feature flags injectable so tests can switch between fake, local, and remote adapters.
@@ -77,6 +79,32 @@ flutter devices
 flutter run -d chrome
 flutter analyze
 flutter test
+```
+
+When running through Docker, keep `docker compose up --build` attached to the
+terminal. Edit files normally, then press `r` in that terminal to hot reload
+the host browser at `http://localhost:8080`. Press `R` for a full restart when
+changing dependencies or runtime configuration.
+
+### Docker with host Chrome
+
+The Docker workflow is intended for developers who want the Flutter SDK and
+dependency installation isolated while retaining their normal host Chrome:
+
+```bash
+docker compose up --build
+```
+
+Then browse to `http://localhost:8080` in Chrome. Compose passes `AUTH_MODE`,
+`APP_ENV`, `SUPABASE_URL`, and `SUPABASE_PUBLISHABLE_KEY` as Dart defines;
+mock/local mode is the default. Use `WEB_PORT=8081` to select another host
+port, for example `WEB_PORT=8081 docker compose up --build`.
+
+Containerized checks can be run with:
+
+```bash
+docker compose run --rm --no-deps flutter-web flutter analyze
+docker compose run --rm --no-deps flutter-web flutter test
 ```
 
 When browser automation is introduced, add a separate command for the chosen tool and keep its test data isolated from production or shared development data.

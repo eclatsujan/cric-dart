@@ -183,8 +183,8 @@ class _FixturesScreenState extends State<FixturesScreen> {
     try {
       await context.read<MatchRepository>().createMatch(
             clubId: _club!.id,
-            homeTeamId: homeTeam.id,
-            awayTeamId: awayTeam.id,
+            homeTeamId: draft.homeTeam.id,
+            awayTeamId: draft.awayTeam.id,
             rulesetCode: 'club-t20',
             createdBy: context.read<AuthService>().userId!,
             venue: venue.trim().isEmpty ? null : venue.trim(),
@@ -196,5 +196,102 @@ class _FixturesScreenState extends State<FixturesScreen> {
             .showSnackBar(SnackBar(content: Text(error.message)));
       }
     }
+  }
+}
+
+class _FixtureDraft {
+  const _FixtureDraft({
+    required this.homeTeam,
+    required this.awayTeam,
+    required this.venue,
+  });
+
+  final Team homeTeam;
+  final Team awayTeam;
+  final String venue;
+}
+
+class _CreateFixtureDialog extends StatefulWidget {
+  const _CreateFixtureDialog({required this.teams});
+
+  final List<Team> teams;
+
+  @override
+  State<_CreateFixtureDialog> createState() => _CreateFixtureDialogState();
+}
+
+class _CreateFixtureDialogState extends State<_CreateFixtureDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _venueController = TextEditingController();
+  late Team _homeTeam;
+  late Team _awayTeam;
+
+  @override
+  void initState() {
+    super.initState();
+    _homeTeam = widget.teams.first;
+    _awayTeam = widget.teams[1];
+  }
+
+  @override
+  void dispose() {
+    _venueController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final teamItems = widget.teams
+        .map((team) => DropdownMenuItem(value: team, child: Text(team.name)))
+        .toList();
+    return AlertDialog(
+      title: const Text('Create fixture'),
+      content: Form(
+        key: _formKey,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<Team>(
+            initialValue: _homeTeam,
+            decoration: const InputDecoration(labelText: 'Home team'),
+            items: teamItems,
+            onChanged: (team) {
+              if (team != null) setState(() => _homeTeam = team);
+            },
+          ),
+          DropdownButtonFormField<Team>(
+            initialValue: _awayTeam,
+            decoration: const InputDecoration(labelText: 'Away team'),
+            items: teamItems,
+            onChanged: (team) {
+              if (team != null) setState(() => _awayTeam = team);
+            },
+          ),
+          TextFormField(
+            controller: _venueController,
+            decoration: const InputDecoration(labelText: 'Venue (optional)'),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (_formKey.currentState!.validate()) {
+              Navigator.pop(
+                context,
+                _FixtureDraft(
+                  homeTeam: _homeTeam,
+                  awayTeam: _awayTeam,
+                  venue: _venueController.text.trim(),
+                ),
+              );
+            }
+          },
+          child: const Text('Create'),
+        ),
+      ],
+    );
   }
 }

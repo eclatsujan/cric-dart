@@ -7,6 +7,7 @@ import 'home_screen.dart';
 import 'fixtures_screen.dart';
 import 'players_screen.dart';
 import 'placeholder_screen.dart';
+import 'match_hub_screen.dart';
 
 class AppMenuItem {
   const AppMenuItem(this.label, this.icon);
@@ -127,6 +128,8 @@ class _AppMenuScreenState extends State<AppMenuScreen> {
     if (index == 0) return const HomeContent();
     if (index == 4) return const ClubsScreen();
     if (index == 2) return const FixturesScreen();
+    if (index == 1) return const LiveMatchesScreen();
+    if (index == 3) return const ResultsScreen();
     if (index == 5) return const PlayersScreen();
     return PlaceholderScreen(title: _menuItems[index].label);
   }
