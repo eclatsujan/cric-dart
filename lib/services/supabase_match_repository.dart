@@ -6,6 +6,7 @@ import '../models/match.dart';
 import '../models/club.dart';
 import '../models/team.dart';
 import 'match_repository.dart';
+import 'supabase_rows.dart';
 
 class SupabaseMatchRepository implements MatchRepository {
   SupabaseMatchRepository(this._client);
@@ -18,9 +19,9 @@ class SupabaseMatchRepository implements MatchRepository {
       final query = _client
           .from('teams')
           .select('id,club_id,name,season');
-      final rows = await (clubId == null
+      final rows = normalizeSupabaseRows(await (clubId == null
           ? query.order('name')
-          : query.eq('club_id', clubId).order('name'));
+          : query.eq('club_id', clubId).order('name')));
       return rows
           .map((row) => Team(
               id: row['id'] as String,
@@ -40,9 +41,9 @@ class SupabaseMatchRepository implements MatchRepository {
       final names = {for (final team in teams) team.id: team.name};
       final query = _client.from('matches').select(
           'id,club_id,home_team_id,away_team_id,ruleset_id,status,created_by,scheduled_at,venue');
-      final rows = await (clubId == null
+      final rows = normalizeSupabaseRows(await (clubId == null
           ? query.order('scheduled_at')
-          : query.eq('club_id', clubId).order('scheduled_at'));
+          : query.eq('club_id', clubId).order('scheduled_at')));
       return rows.map((row) => _matchFromRow(row, names)).toList();
     } on PostgrestException catch (error) {
       throw MatchRepositoryException(error.message);
@@ -118,12 +119,12 @@ class SupabaseMatchRepository implements MatchRepository {
       final multiInnings = _intValue(settings['innings'], fallback: 1) > 1;
       final maxOvers = _intValue(settings['max_overs'], fallback: 20);
       final maxWickets = _intValue(settings['max_wickets'], fallback: 10);
-      final rows = await _client
+      final rows = normalizeSupabaseRows(await _client
           .from('innings')
           .select(
               'id,innings_number,batting_team_id,fielding_team_id,status,target_runs,total_runs,wickets,legal_balls')
           .eq('match_id', matchId)
-          .order('innings_number');
+          .order('innings_number'));
       if (rows.isEmpty) {
         return MatchScore(
             runs: 0,
@@ -140,11 +141,11 @@ class SupabaseMatchRepository implements MatchRepository {
             .contains(candidate['status']),
         orElse: () => rows.last,
       ));
-      final deliveryRows = await _client
+      final deliveryRows = normalizeSupabaseRows(await _client
           .from('deliveries')
           .select('bowler_id,over_number,is_legal,delivery_sequence')
           .eq('innings_id', row['id'])
-          .order('delivery_sequence', ascending: false);
+          .order('delivery_sequence', ascending: false));
       String? lastBowlerId;
       String? currentOverBowlerId;
       String? lastCompletedOverBowlerId;
@@ -292,12 +293,12 @@ class SupabaseMatchRepository implements MatchRepository {
   @override
   Future<List<Player>> listTeamPlayers({required String teamId}) async {
     try {
-      final rows = await _client
+      final rows = normalizeSupabaseRows(await _client
           .from('team_players')
           .select(
               'cricket_role, player:players(id,display_name), team:teams!inner(club_id)')
           .eq('team_id', teamId)
-          .order('joined_at');
+          .order('joined_at'));
       return rows.map((row) {
         final player = row['player'] as Map<String, dynamic>;
         final team = row['team'] as Map<String, dynamic>;

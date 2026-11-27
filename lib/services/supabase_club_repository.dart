@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/club.dart';
 import 'club_repository.dart';
+import 'supabase_rows.dart';
 
 class SupabaseClubRepository implements ClubRepository {
   SupabaseClubRepository(this._client);
@@ -11,10 +12,10 @@ class SupabaseClubRepository implements ClubRepository {
   @override
   Future<List<Club>> listClubs({required String userId}) async {
     try {
-      final rows = await _client
+      final rows = normalizeSupabaseRows(await _client
           .from('clubs')
           .select('id,name,location,owner_id,status')
-          .order('name');
+          .order('name'));
       return rows.map(_clubFromRow).toList();
     } on PostgrestException catch (error) {
       throw ClubRepositoryException(error.message);
@@ -72,13 +73,13 @@ class SupabaseClubRepository implements ClubRepository {
   @override
   Future<List<Player>> listPlayers({required String clubId}) async {
     try {
-      final rows = await _client
+      final rows = normalizeSupabaseRows(await _client
           .from('team_players')
           .select(
             'cricket_role, player:players(id,display_name), '
             'team:teams!inner(id,club_id)',
           )
-          .eq('team.club_id', clubId);
+          .eq('team.club_id', clubId));
       return rows.map((row) => _playerFromRow(row, clubId)).toList();
     } on PostgrestException catch (error) {
       throw ClubRepositoryException(error.message);
